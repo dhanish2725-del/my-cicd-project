@@ -1,0 +1,660 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>FOCUS — Pomodoro Timer</title>
+  <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=DM+Mono:wght@300;400;500&display=swap" rel="stylesheet" />
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg: #0a0a0a;
+      --surface: #111;
+      --border: #222;
+      --accent: #e8ff47;
+      --accent2: #ff4747;
+      --text: #f0f0f0;
+      --muted: #555;
+      --radius: 4px;
+    }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: 'DM Mono', monospace;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 0;
+      overflow: hidden;
+    }
+
+    /* Grain overlay */
+    body::before {
+      content: '';
+      position: fixed;
+      inset: 0;
+      background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noise)' opacity='0.04'/%3E%3C/svg%3E");
+      pointer-events: none;
+      z-index: 999;
+      opacity: 0.5;
+    }
+
+    header {
+      position: fixed;
+      top: 0; left: 0; right: 0;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 20px 36px;
+      border-bottom: 1px solid var(--border);
+      background: var(--bg);
+    }
+
+    .logo {
+      font-family: 'Bebas Neue', sans-serif;
+      font-size: 1.6rem;
+      letter-spacing: 0.15em;
+      color: var(--accent);
+    }
+
+    .session-count {
+      font-size: 0.65rem;
+      color: var(--muted);
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+    }
+
+    .session-count span {
+      color: var(--accent);
+      font-size: 0.85rem;
+    }
+
+    /* Main layout */
+    .app {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 40px;
+      padding: 20px;
+      margin-top: 60px;
+    }
+
+    /* Mode tabs */
+    .modes {
+      display: flex;
+      gap: 0;
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      overflow: hidden;
+    }
+
+    .mode-btn {
+      background: none;
+      border: none;
+      color: var(--muted);
+      font-family: 'DM Mono', monospace;
+      font-size: 0.65rem;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      padding: 10px 20px;
+      cursor: pointer;
+      transition: all 0.2s;
+      border-right: 1px solid var(--border);
+    }
+    .mode-btn:last-child { border-right: none; }
+    .mode-btn:hover { color: var(--text); background: var(--surface); }
+    .mode-btn.active {
+      background: var(--accent);
+      color: #000;
+      font-weight: 500;
+    }
+
+    /* Timer ring */
+    .timer-wrap {
+      position: relative;
+      width: 280px;
+      height: 280px;
+    }
+
+    .ring-svg {
+      position: absolute;
+      inset: 0;
+      transform: rotate(-90deg);
+    }
+
+    .ring-track {
+      fill: none;
+      stroke: var(--border);
+      stroke-width: 3;
+    }
+
+    .ring-progress {
+      fill: none;
+      stroke: var(--accent);
+      stroke-width: 3;
+      stroke-linecap: flat;
+      transition: stroke-dashoffset 1s linear, stroke 0.4s;
+    }
+
+    .timer-inner {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+    }
+
+    .time-display {
+      font-family: 'Bebas Neue', sans-serif;
+      font-size: 5.5rem;
+      letter-spacing: 0.06em;
+      line-height: 1;
+      color: var(--text);
+      transition: color 0.4s;
+    }
+
+    .mode-label {
+      font-size: 0.6rem;
+      letter-spacing: 0.2em;
+      text-transform: uppercase;
+      color: var(--muted);
+    }
+
+    /* Controls */
+    .controls {
+      display: flex;
+      align-items: center;
+      gap: 16px;
+    }
+
+    .btn-main {
+      background: var(--accent);
+      border: none;
+      color: #000;
+      font-family: 'Bebas Neue', sans-serif;
+      font-size: 1.4rem;
+      letter-spacing: 0.15em;
+      padding: 14px 52px;
+      cursor: pointer;
+      border-radius: var(--radius);
+      transition: all 0.15s;
+    }
+    .btn-main:hover { background: #d4eb28; transform: translateY(-1px); }
+    .btn-main:active { transform: translateY(0); }
+    .btn-main.running {
+      background: var(--accent2);
+      color: #fff;
+    }
+    .btn-main.running:hover { background: #e03030; }
+
+    .btn-icon {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      color: var(--muted);
+      width: 44px; height: 44px;
+      border-radius: var(--radius);
+      cursor: pointer;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 1rem;
+      transition: all 0.15s;
+    }
+    .btn-icon:hover { color: var(--text); border-color: var(--muted); }
+
+    /* Task list */
+    .tasks-section {
+      width: 340px;
+    }
+
+    .tasks-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 12px;
+      padding-bottom: 10px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .tasks-title {
+      font-size: 0.6rem;
+      letter-spacing: 0.2em;
+      text-transform: uppercase;
+      color: var(--muted);
+    }
+
+    .add-task-row {
+      display: flex;
+      gap: 8px;
+      margin-bottom: 14px;
+    }
+
+    .task-input {
+      flex: 1;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      color: var(--text);
+      font-family: 'DM Mono', monospace;
+      font-size: 0.75rem;
+      padding: 9px 12px;
+      outline: none;
+      transition: border-color 0.2s;
+    }
+    .task-input::placeholder { color: var(--muted); }
+    .task-input:focus { border-color: var(--accent); }
+
+    .btn-add {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      color: var(--accent);
+      font-size: 1.2rem;
+      width: 36px;
+      border-radius: var(--radius);
+      cursor: pointer;
+      transition: all 0.15s;
+    }
+    .btn-add:hover { background: var(--accent); color: #000; }
+
+    .task-list { display: flex; flex-direction: column; gap: 6px; max-height: 200px; overflow-y: auto; }
+    .task-list::-webkit-scrollbar { width: 3px; }
+    .task-list::-webkit-scrollbar-track { background: transparent; }
+    .task-list::-webkit-scrollbar-thumb { background: var(--border); border-radius: 2px; }
+
+    .task-item {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 9px 12px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      cursor: pointer;
+      transition: all 0.15s;
+      animation: slideIn 0.2s ease;
+    }
+    @keyframes slideIn {
+      from { opacity: 0; transform: translateY(-6px); }
+      to   { opacity: 1; transform: translateY(0); }
+    }
+    .task-item:hover { border-color: var(--muted); }
+    .task-item.done { opacity: 0.4; }
+    .task-item.done .task-text { text-decoration: line-through; }
+
+    .task-check {
+      width: 14px; height: 14px;
+      border: 1.5px solid var(--muted);
+      border-radius: 2px;
+      flex-shrink: 0;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 0.6rem;
+      transition: all 0.2s;
+    }
+    .task-item.done .task-check { background: var(--accent); border-color: var(--accent); color: #000; }
+
+    .task-text { font-size: 0.72rem; flex: 1; color: var(--text); }
+
+    .task-del {
+      background: none; border: none;
+      color: transparent; font-size: 0.8rem;
+      cursor: pointer; transition: color 0.15s;
+    }
+    .task-item:hover .task-del { color: var(--accent2); }
+
+    /* Ticker tape at bottom */
+    .ticker {
+      position: fixed;
+      bottom: 0; left: 0; right: 0;
+      border-top: 1px solid var(--border);
+      background: var(--bg);
+      overflow: hidden;
+      height: 30px;
+      display: flex;
+      align-items: center;
+    }
+    .ticker-inner {
+      display: flex;
+      white-space: nowrap;
+      animation: ticker 28s linear infinite;
+      font-size: 0.55rem;
+      letter-spacing: 0.2em;
+      color: var(--muted);
+      text-transform: uppercase;
+    }
+    @keyframes ticker {
+      from { transform: translateX(0); }
+      to   { transform: translateX(-50%); }
+    }
+
+    /* Break mode accent color */
+    body.break-mode .ring-progress { stroke: #47ffe8; }
+    body.break-mode .btn-main { background: #47ffe8; }
+    body.break-mode .btn-main:hover { background: #30e8d0; }
+    body.break-mode .logo { color: #47ffe8; }
+
+    /* Pulse when running */
+    @keyframes pulse-ring {
+      0%, 100% { opacity: 1; }
+      50%       { opacity: 0.7; }
+    }
+    .running-pulse .ring-progress { animation: pulse-ring 2s ease-in-out infinite; }
+
+    /* Settings row */
+    .settings-row {
+      display: flex;
+      gap: 20px;
+      align-items: center;
+    }
+    .setting-item {
+      display: flex; flex-direction: column; align-items: center; gap: 4px;
+    }
+    .setting-label {
+      font-size: 0.55rem; letter-spacing: 0.15em; color: var(--muted); text-transform: uppercase;
+    }
+    .setting-val {
+      display: flex; align-items: center; gap: 8px;
+    }
+    .setting-num {
+      font-family: 'Bebas Neue', sans-serif;
+      font-size: 1.4rem; color: var(--text);
+      min-width: 28px; text-align: center;
+    }
+    .btn-sm {
+      background: var(--surface); border: 1px solid var(--border);
+      color: var(--muted); font-size: 0.75rem;
+      width: 22px; height: 22px; border-radius: 2px;
+      cursor: pointer; transition: all 0.15s;
+      display: flex; align-items: center; justify-content: center;
+    }
+    .btn-sm:hover { color: var(--text); border-color: var(--muted); }
+  </style>
+</head>
+<body>
+
+<header>
+  <div class="logo">Focus</div>
+  <div class="session-count">Sessions today: <span id="sessionCount">0</span></div>
+</header>
+
+<div class="app">
+
+  <!-- Mode tabs -->
+  <div class="modes">
+    <button class="mode-btn active" onclick="setMode('pomodoro')">Pomodoro</button>
+    <button class="mode-btn" onclick="setMode('short')">Short Break</button>
+    <button class="mode-btn" onclick="setMode('long')">Long Break</button>
+  </div>
+
+  <!-- Timer ring -->
+  <div class="timer-wrap" id="timerWrap">
+    <svg class="ring-svg" viewBox="0 0 280 280">
+      <circle class="ring-track" cx="140" cy="140" r="126"/>
+      <circle class="ring-progress" id="ringProgress" cx="140" cy="140" r="126"
+        stroke-dasharray="792"
+        stroke-dashoffset="0"/>
+    </svg>
+    <div class="timer-inner">
+      <div class="time-display" id="timeDisplay">25:00</div>
+      <div class="mode-label" id="modeLabel">Focus Time</div>
+    </div>
+  </div>
+
+  <!-- Controls -->
+  <div class="controls">
+    <button class="btn-icon" title="Reset" onclick="resetTimer()">↺</button>
+    <button class="btn-main" id="startBtn" onclick="toggleTimer()">START</button>
+    <button class="btn-icon" title="Skip" onclick="skipSession()">⏭</button>
+  </div>
+
+  <!-- Duration settings -->
+  <div class="settings-row">
+    <div class="setting-item">
+      <div class="setting-label">Pomodoro</div>
+      <div class="setting-val">
+        <button class="btn-sm" onclick="adjustDuration('pomodoro',-1)">−</button>
+        <div class="setting-num" id="pomodoroDur">25</div>
+        <button class="btn-sm" onclick="adjustDuration('pomodoro',1)">+</button>
+      </div>
+    </div>
+    <div class="setting-item">
+      <div class="setting-label">Short Break</div>
+      <div class="setting-val">
+        <button class="btn-sm" onclick="adjustDuration('short',-1)">−</button>
+        <div class="setting-num" id="shortDur">5</div>
+        <button class="btn-sm" onclick="adjustDuration('short',1)">+</button>
+      </div>
+    </div>
+    <div class="setting-item">
+      <div class="setting-label">Long Break</div>
+      <div class="setting-val">
+        <button class="btn-sm" onclick="adjustDuration('long',-1)">−</button>
+        <div class="setting-num" id="longDur">15</div>
+        <button class="btn-sm" onclick="adjustDuration('long',1)">+</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Tasks -->
+  <div class="tasks-section">
+    <div class="tasks-header">
+      <div class="tasks-title">Tasks</div>
+    </div>
+    <div class="add-task-row">
+      <input class="task-input" id="taskInput" placeholder="Add a task…" maxlength="60"
+        onkeydown="if(event.key==='Enter') addTask()" />
+      <button class="btn-add" onclick="addTask()">+</button>
+    </div>
+    <div class="task-list" id="taskList"></div>
+  </div>
+
+</div>
+
+<!-- Bottom ticker -->
+<div class="ticker">
+  <div class="ticker-inner" id="tickerInner"></div>
+</div>
+
+<script>
+  // ── State ────────────────────────────────────────────────────────────
+  const durations = { pomodoro: 25, short: 5, long: 15 };
+  let currentMode = 'pomodoro';
+  let totalSeconds = durations.pomodoro * 60;
+  let remaining   = totalSeconds;
+  let running     = false;
+  let interval    = null;
+  let sessions    = 0;
+  let tasks       = [];
+
+  const CIRCUMFERENCE = 2 * Math.PI * 126; // ~792
+
+  // ── DOM refs ─────────────────────────────────────────────────────────
+  const timeDisplay  = document.getElementById('timeDisplay');
+  const modeLabel    = document.getElementById('modeLabel');
+  const startBtn     = document.getElementById('startBtn');
+  const ringProgress = document.getElementById('ringProgress');
+  const timerWrap    = document.getElementById('timerWrap');
+  const sessionCount = document.getElementById('sessionCount');
+  const taskList     = document.getElementById('taskList');
+  const taskInput    = document.getElementById('taskInput');
+
+  const modeLabels = { pomodoro: 'Focus Time', short: 'Short Break', long: 'Long Break' };
+
+  // ── Timer logic ───────────────────────────────────────────────────────
+  function setMode(mode) {
+    if (running) return;
+    currentMode = mode;
+    document.querySelectorAll('.mode-btn').forEach((b,i) => {
+      b.classList.toggle('active', ['pomodoro','short','long'][i] === mode);
+    });
+    const isBreak = mode !== 'pomodoro';
+    document.body.classList.toggle('break-mode', isBreak);
+    totalSeconds = durations[mode] * 60;
+    remaining    = totalSeconds;
+    updateDisplay();
+    updateRing();
+    modeLabel.textContent = modeLabels[mode];
+  }
+
+  function toggleTimer() {
+    if (running) { pause(); } else { start(); }
+  }
+
+  function start() {
+    running = true;
+    startBtn.textContent = 'PAUSE';
+    startBtn.classList.add('running');
+    timerWrap.classList.add('running-pulse');
+    interval = setInterval(tick, 1000);
+  }
+
+  function pause() {
+    running = false;
+    startBtn.textContent = 'RESUME';
+    startBtn.classList.remove('running');
+    timerWrap.classList.remove('running-pulse');
+    clearInterval(interval);
+  }
+
+  function resetTimer() {
+    pause();
+    remaining = totalSeconds;
+    startBtn.textContent = 'START';
+    updateDisplay();
+    updateRing();
+  }
+
+  function tick() {
+    if (remaining <= 0) { complete(); return; }
+    remaining--;
+    updateDisplay();
+    updateRing();
+    document.title = `${fmt(remaining)} — Focus`;
+  }
+
+  function complete() {
+    clearInterval(interval);
+    running = false;
+    timerWrap.classList.remove('running-pulse');
+    if (currentMode === 'pomodoro') {
+      sessions++;
+      sessionCount.textContent = sessions;
+      notify('🍅 Pomodoro complete! Take a break.');
+    } else {
+      notify('⏰ Break over! Time to focus.');
+    }
+    remaining = 0;
+    updateDisplay();
+    startBtn.textContent = 'START';
+    startBtn.classList.remove('running');
+    document.title = 'Focus';
+  }
+
+  function skipSession() {
+    clearInterval(interval);
+    running = false;
+    timerWrap.classList.remove('running-pulse');
+    startBtn.textContent = 'START';
+    startBtn.classList.remove('running');
+    remaining = 0;
+    updateDisplay();
+    updateRing();
+    document.title = 'Focus';
+  }
+
+  function fmt(s) {
+    const m = Math.floor(s / 60);
+    const sec = s % 60;
+    return `${String(m).padStart(2,'0')}:${String(sec).padStart(2,'0')}`;
+  }
+
+  function updateDisplay() { timeDisplay.textContent = fmt(remaining); }
+
+  function updateRing() {
+    const ratio = remaining / totalSeconds;
+    ringProgress.style.strokeDashoffset = CIRCUMFERENCE * (1 - ratio);
+  }
+
+  function notify(msg) {
+    if (Notification.permission === 'granted') {
+      new Notification('Focus Timer', { body: msg, icon: '' });
+    }
+    // Fallback: flash title
+    let i = 0;
+    const flashInterval = setInterval(() => {
+      document.title = i++ % 2 === 0 ? '🔔 ' + msg : 'Focus';
+      if (i > 8) { clearInterval(flashInterval); document.title = 'Focus'; }
+    }, 500);
+  }
+
+  // Request notification permission
+  if (Notification.permission === 'default') Notification.requestPermission();
+
+  // ── Duration adjustment ───────────────────────────────────────────────
+  function adjustDuration(mode, delta) {
+    if (running) return;
+    durations[mode] = Math.max(1, Math.min(60, durations[mode] + delta));
+    document.getElementById(mode + 'Dur').textContent = durations[mode];
+    if (mode === currentMode) {
+      totalSeconds = durations[mode] * 60;
+      remaining    = totalSeconds;
+      updateDisplay();
+      updateRing();
+    }
+  }
+
+  // ── Task management ───────────────────────────────────────────────────
+  function addTask() {
+    const text = taskInput.value.trim();
+    if (!text) return;
+    tasks.unshift({ id: Date.now(), text, done: false });
+    taskInput.value = '';
+    renderTasks();
+  }
+
+  function toggleTask(id) {
+    const t = tasks.find(t => t.id === id);
+    if (t) t.done = !t.done;
+    renderTasks();
+  }
+
+  function deleteTask(id) {
+    tasks = tasks.filter(t => t.id !== id);
+    renderTasks();
+  }
+
+  function renderTasks() {
+    taskList.innerHTML = tasks.map(t => `
+      <div class="task-item ${t.done ? 'done' : ''}" onclick="toggleTask(${t.id})">
+        <div class="task-check">${t.done ? '✓' : ''}</div>
+        <div class="task-text">${escHtml(t.text)}</div>
+        <button class="task-del" onclick="event.stopPropagation();deleteTask(${t.id})">✕</button>
+      </div>
+    `).join('');
+  }
+
+  function escHtml(s) {
+    return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+  }
+
+  // ── Ticker tape ───────────────────────────────────────────────────────
+  const tips = [
+    'Work in focused sprints • Take real breaks • Avoid multitasking',
+    'The pomodoro technique was invented by Francesco Cirillo in the 1980s',
+    'Deep work beats shallow work every time • Stay in the zone',
+    'Turn off notifications • Close unnecessary tabs • Breathe',
+    'Consistency over intensity • Show up every day',
+    'One task at a time • Progress over perfection',
+  ];
+  const fullTicker = (tips.join('   ·   ') + '   ·   ').repeat(2);
+  document.getElementById('tickerInner').textContent = fullTicker;
+
+  // ── Init ──────────────────────────────────────────────────────────────
+  updateDisplay();
+  updateRing();
+</script>
+</body>
+</html>
